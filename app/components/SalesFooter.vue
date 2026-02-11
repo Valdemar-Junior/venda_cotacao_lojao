@@ -58,6 +58,7 @@ const finalizarOperacao = async () => {
         totais: store.value.totais,
         vendedor: store.value.vendedor,
         filial: store.value.filial,
+        observacoes: store.value.observacoes, // Added observaçoes
         data: new Date().toISOString()
     }
 
@@ -101,7 +102,6 @@ const gerarPdfVenda = async (dados: any, numeroPedido: number, titulo: string = 
     // Debug temporário para validar se os dados estão chegando
     if (!dados.filial || !dados.vendedor) {
         console.warn('Atenção: Filial ou Vendedor não preenchidos no payload.', { filial: dados.filial, vendedor: dados.vendedor })
-        // alert(`Debug: Filial: ${dados.filial?.nome}, Vendedor: ${dados.vendedor}`)
     }
 
     // Prepara dados para o componente de recibo
@@ -109,13 +109,13 @@ const gerarPdfVenda = async (dados: any, numeroPedido: number, titulo: string = 
         title: titulo,
         orderNumber: numeroPedido,
         issueDate: new Date().toLocaleString(),
-        filial: dados.filial,      // <--- USAR DADOS DO PAYLOAD
-        vendedor: dados.vendedor,  // <--- USAR DADOS DO PAYLOAD
+        filial: dados.filial,
+        vendedor: dados.vendedor,
         cliente: dados.cliente,
         itens: dados.itens,
         pagamento: dados.pagamento,
         totais: dados.totais,
-        observacoes: '' 
+        observacoes: dados.observacoes || store.value.observacoes // Added observaçoes
     }
     
     // Mostra o componente temporariamente para renderização
@@ -147,8 +147,10 @@ const gerarPdfVenda = async (dados: any, numeroPedido: number, titulo: string = 
             const pdfHeight = pdf.internal.pageSize.getHeight()
             
             pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight)
-            const nomeArquivo = titulo === 'Cotação' ? `cotacao_${numeroPedido}.pdf` : `pedido_${numeroPedido}.pdf`
-            pdf.save(nomeArquivo)
+            
+            // Abre em nova aba para impressão
+            const pdfBlob = pdf.output('bloburl')
+            window.open(pdfBlob, '_blank')
             
         } catch (err) {
             console.error('Erro ao gerar PDF:', err)
@@ -159,14 +161,7 @@ const gerarPdfVenda = async (dados: any, numeroPedido: number, titulo: string = 
     }
 }
 
-// Mantendo função antiga para Cotação simples (por enquanto), ou usando a nova se quiser padronizar.
-// Vou padronizar para usar o novo layout também para Cotação, mudando apenas titulos se necessário.
 const gerarPdfCotacao = async (dados: any, numeroCotacao: number) => {
-     // Reutiliza a mesma lógica, o componente já tem titulos dinâmicos se passarmos props, 
-     // mas por simplicidade vou usar a mesma função `gerarPdfVenda` pois o layout é "Pedido de Venda".
-     // O usuário pediu "geração do pdf de venda", então vou focar nisso.
-     // Se for cotação, vou chamar a mesma função mas talvez o texto no componente devesse mudar.
-     // Por agora, vou usar a mesma função.
      await gerarPdfVenda(dados, numeroCotacao, 'Cotação')
 }
 </script>
@@ -213,7 +208,7 @@ const gerarPdfCotacao = async (dados: any, numeroCotacao: number) => {
                 </button>
             </div>
 
-            <!-- Parcelamento (Só seCrédito) -->
+            <!-- Parcelamento (Só se Credito) -->
             <div v-if="store.pagamento.metodo === 'CREDITO'" class="installments-box">
                 <label>Parcelas</label>
                 <select v-model="store.pagamento.parcelas" @change="atualizarParcelas">
@@ -224,6 +219,16 @@ const gerarPdfCotacao = async (dados: any, numeroCotacao: number) => {
             </div>
         </div>
 
+        <div class="observations-section">
+            <label>Observações</label>
+            <textarea 
+                v-model="store.observacoes" 
+                placeholder="Observações sobre a venda..." 
+                class="input-obs"
+                rows="3"
+            ></textarea>
+        </div>
+
         <div class="actions">
             <button class="btn-cancel" @click="resetarVenda">Cancelar / Limpar</button>
             <button class="btn-finalize" @click="finalizarOperacao" :disabled="loading">
@@ -231,7 +236,7 @@ const gerarPdfCotacao = async (dados: any, numeroCotacao: number) => {
                 <span v-else>Finalizar Venda</span>
             </button>
         </div>
-        </div>
+    </div>
 
     
     <!-- Componente Oculto para Impressão -->
@@ -315,6 +320,29 @@ const gerarPdfCotacao = async (dados: any, numeroCotacao: number) => {
     border-radius: 0.25rem;
     margin-top: 0.25rem;
 }
+
+.observations-section {
+    margin-top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.observations-section label {
+    font-size: 0.9rem;
+    color: #475569;
+    font-weight: 600;
+}
+
+.input-obs {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.25rem;
+    font-family: inherit;
+    resize: vertical;
+}
+
 .actions {
     margin-top: 2rem;
     display: flex;

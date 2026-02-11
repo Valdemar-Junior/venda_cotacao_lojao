@@ -6,6 +6,8 @@ export interface Product {
     referencia?: string;
     preco: number;
     tabela_preco: string;
+    estoque?: any[];
+    precos?: any[];
 }
 
 export interface SalesItem {
@@ -14,6 +16,7 @@ export interface SalesItem {
     preco_unitario: number;
     total: number;
     tabela_preco_selecionada: string;
+    local_estoque_selecionado?: string;
     ajuste_manual: boolean;
 }
 
@@ -66,10 +69,29 @@ export const useSalesActions = () => {
     const store = useSalesStore()
 
     const adicionarItem = (produto: Product) => {
-        const itemExistente = store.value.itens.find(i => i.produto.id === produto.id && i.tabela_preco_selecionada === produto.tabela_preco)
+        const itemExistente = store.value.itens.find(i =>
+            i.produto.id === produto.id &&
+            i.tabela_preco_selecionada === produto.tabela_preco &&
+            i.local_estoque_selecionado === (produto.estoque?.[0]?.local || undefined) // Simple default logic or undefined
+        )
 
-        if (itemExistente) {
-            itemExistente.quantidade++
+        // Wait, the produto passed to adicionarItem might NOT have a selected local yet?
+        // Usually it comes from "search" which doesn't pick local.
+        // So we match items that have NO local or default local?
+        // Let's rely on exact match. If new product has no local, it matches existing item with no local.
+
+        const localASerAdicionado = produto.estoque && produto.estoque.length === 1 ? produto.estoque[0].local : undefined;
+        // Actually, let's keep it simple. If I add from search, it has no local.
+        // So I match with line that has no local.
+
+        const match = store.value.itens.find(i =>
+            i.produto.id === produto.id &&
+            i.tabela_preco_selecionada === produto.tabela_preco &&
+            i.local_estoque_selecionado === localASerAdicionado
+        )
+
+        if (match) {
+            match.quantidade++
             recalcularTotais()
         } else {
             store.value.itens.push({
@@ -78,6 +100,7 @@ export const useSalesActions = () => {
                 preco_unitario: produto.preco,
                 total: produto.preco,
                 tabela_preco_selecionada: produto.tabela_preco,
+                local_estoque_selecionado: localASerAdicionado,
                 ajuste_manual: false
             })
             recalcularTotais()

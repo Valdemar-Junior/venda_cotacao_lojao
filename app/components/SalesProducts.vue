@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useSalesActions } from '~/composables/useSalesStore'
 import { useErpService } from '~/services/erp'
+import ProductStockModal from './ProductStockModal.vue'
+import ProductPriceModal from './ProductPriceModal.vue'
 
 const { adicionarItem } = useSalesActions()
 const erp = useErpService()
@@ -9,6 +11,11 @@ const thermoBusca = ref('')
 const loading = ref(false)
 const resultados = ref<any[]>([])
 const activeIndex = ref(-1)
+
+// Modals State
+const showStockModal = ref(false)
+const showPriceModal = ref(false)
+const selectedProductForModal = ref<any>(null)
 
 const buscar = async () => {
     if (thermoBusca.value.length < 3) {
@@ -33,11 +40,68 @@ const onInput = () => {
     timeout = setTimeout(buscar, 300)
 }
 
-const selecionarProduto = (produto: any) => {
-    adicionarItem(produto)
+const abrirModalEstoque = (prod: any, event: Event) => {
+    event.stopPropagation() // Prevent row selection
+    selectedProductForModal.value = prod
+    showStockModal.value = true
+}
+
+const abrirModalPreco = (prod: any, event: Event) => {
+    event.stopPropagation() // Prevent row selection
+    selectedProductForModal.value = prod
+    showPriceModal.value = true
+}
+
+const selecionarPreco = (precoInfo: any) => {
+    if (!selectedProductForModal.value) return
+
+    const produtoFinal = {
+        id: selectedProductForModal.value.id,
+        nome: selectedProductForModal.value.nome,
+        sku: selectedProductForModal.value.sku,
+        referencia: selectedProductForModal.value.referencia,
+        marca: selectedProductForModal.value.marca,
+        preco: precoInfo.preco,
+        tabela_preco: precoInfo.tabela,
+        estoque: selectedProductForModal.value.estoque,
+        precos: selectedProductForModal.value.precos
+    }
+
+    adicionarItem(produtoFinal)
+    resetSearch()
+}
+
+// Default selection (picks first price or lowest?)
+// Changed per user request: Add with 0 quantity and empty table/price
+const selecionarProdutoDireto = (prod: any) => {
+    // Pass essential product info, but init as "pending"
+    const produtoFinal = {
+        id: prod.id,
+        nome: prod.nome,
+        sku: prod.sku,
+        referencia: prod.referencia,
+        marca: prod.marca,
+        preco: 0, // Pending
+        tabela_preco: '', // Pending
+        estoque: prod.estoque,
+        precos: prod.precos
+    }
+    
+    adicionarItem(produtoFinal, {
+        quantidade: 0,
+        preco: 0,
+        tabela: ''
+    })
+    resetSearch()
+}
+
+const resetSearch = () => {
     thermoBusca.value = ''
     resultados.value = []
     activeIndex.value = -1
+    showStockModal.value = false
+    showPriceModal.value = false
+    selectedProductForModal.value = null
 }
 
 // Navegação teclado
@@ -48,7 +112,7 @@ const onKeydown = (e: KeyboardEvent) => {
         if (activeIndex.value > 0) activeIndex.value--
     } else if (e.key === 'Enter') {
         if (activeIndex.value >= 0 && resultados.value[activeIndex.value]) {
-            selecionarProduto(resultados.value[activeIndex.value])
+            selecionarProdutoDireto(resultados.value[activeIndex.value])
         }
     }
 }
@@ -71,7 +135,6 @@ const onKeydown = (e: KeyboardEvent) => {
                     🔍 {{ loading ? '...' : 'Buscar' }}
                 </button>
             </div>
-            <!-- Spinner removed as it's now in the button text or handled differently -->
         </div>
 
         <!-- Dropdown de Resultados -->
@@ -80,21 +143,29 @@ const onKeydown = (e: KeyboardEvent) => {
                 v-for="(prod, index) in resultados" 
                 :key="index"
                 :class="{ active: index === activeIndex }"
-                @click="selecionarProduto(prod)"
+                @click="selecionarProdutoDireto(prod)"
                 @mouseover="activeIndex = index"
             >
-                <div class="prod-info">
-                    <strong>{{ prod.nome }}</strong>
-                    <div class="meta-info">
-                        <span class="sku">Cód: {{ prod.sku }} | {{ prod.marca }}</span>
-                        <span class="table-badge">{{ prod.tabela_preco }}</span>
-                    </div>
-                </div>
-                <div class="prod-price">
-                    R$ {{ prod.preco.toFixed(2) }}
+                <div class="prod-name-simple">
+                    {{ prod.nome }}
                 </div>
             </li>
         </ul>
+
+        <!-- Modals -->
+        <ProductStockModal 
+            :isOpen="showStockModal"
+            :produto="selectedProductForModal"
+            :filiais="[]" 
+            @close="showStockModal = false"
+        />
+
+        <ProductPriceModal
+            :isOpen="showPriceModal"
+            :produto="selectedProductForModal"
+            @close="showPriceModal = false"
+            @select="selecionarPreco"
+        />
     </div>
 </template>
 
@@ -104,7 +175,8 @@ const onKeydown = (e: KeyboardEvent) => {
     padding: 1.5rem;
     border-radius: 0.75rem;
     box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    position: relative; /* Para o dropdown absoluto se precisar */
+    position: relative;
+    z-index: 10; /* Ensure modals overlay correctly relative to page if needed */
 }
 .card-title {
     font-size: 1.1rem;
@@ -152,10 +224,13 @@ const onKeydown = (e: KeyboardEvent) => {
     margin: 0.5rem 0 0;
     border: 1px solid #e2e8f0;
     border-radius: 0.5rem;
-    max-height: 200px;
+    max-height: 300px;
     overflow-y: auto;
     background: white;
     box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+    position: absolute; /* Floating dropdown */
+    width: calc(100% - 3rem);
+    z-index: 20;
 }
 .results-list li {
     padding: 0.75rem;
@@ -168,31 +243,10 @@ const onKeydown = (e: KeyboardEvent) => {
 .results-list li:hover, .results-list li.active {
     background: #f8fafc;
 }
-.prod-info {
-    display: flex;
-    flex-direction: column;
+
+.prod-name-simple {
+    font-size: 0.95rem;
+    color: #1e293b;
+    font-weight: 500;
 }
-.sku {
-    font-size: 0.8rem;
-    color: #64748b;
-}
-.prod-price {
-    font-weight: 700;
-    color: #0f172a;
-}
-.meta-info {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    margin-top: 0.2rem;
-}
-.table-badge {
-    background: #e2e8f0;
-    color: #475569;
-    font-size: 0.7rem;
-    padding: 0.1rem 0.3rem;
-    border-radius: 0.2rem;
-    font-weight: 600;
-}
-@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 </style>

@@ -60,43 +60,67 @@ export const useErpService = () => {
         try {
             console.log(`Buscando produtos: ${termo} em ${WEBHOOK_PRODUTO}`)
             const response: any = await $fetch(`${WEBHOOK_PRODUTO}?q=${termo}`)
-            console.log('Resposta Produtos (Raw):', response)
 
-            let listaProdutos: any[] = []
+            let listaProdutosRaw: any[] = []
 
-            // Caso 1: Array padrão (esperado) [{}, {}]
+            // Normalização da resposta
             if (Array.isArray(response)) {
-                listaProdutos = response
-            }
-            // Caso 2: Objeto Único de Produto { id_produto: 1, ... }
-            else if (response && (response.id_produto || response.codigo_produto)) {
-                listaProdutos = [response]
-            }
-            // Caso 3: Objeto como Mapa { "0": {}, "1": {} }
-            else if (response && typeof response === 'object') {
-                listaProdutos = Object.values(response)
+                listaProdutosRaw = response
+            } else if (response && (response.id_produto || response.codigo_produto)) {
+                listaProdutosRaw = [response]
+            } else if (response && typeof response === 'object') {
+                listaProdutosRaw = Object.values(response)
             }
 
-            console.log('Lista Normalizada:', listaProdutos)
+            if (listaProdutosRaw.length === 0) return { data: [], error: null }
 
-            if (listaProdutos.length > 0 && listaProdutos[0].id_produto) { // Garante que tem itens validos
-                return {
-                    data: listaProdutos.map((p: any) => ({
-                        id: p.id_produto, // Pode repetir ID se tiver várias tabelas
+            // Agrupamento por ID do produto
+            const produtosMap = new Map<number, any>()
+
+            listaProdutosRaw.forEach((p: any) => {
+                const id = p.id_produto
+                if (!produtosMap.has(id)) {
+                    // Parse estoque
+                    let estoque: any[] = []
+                    if (p.estoque_por_local) {
+                        estoque = p.estoque_por_local.split('|').map((part: string) => {
+                            const [local, qtd] = part.split(':').map(s => s.trim())
+                            return {
+                                local: local,
+                                quantidade: parseFloat(qtd) || 0
+                            }
+                        })
+                    }
+
+                    produtosMap.set(id, {
+                        id: p.id_produto,
                         nome: p.nome_produto,
-                        sku: p.codigo_produto, // Usando código do produto como SKU principal
+                        sku: p.codigo_produto,
                         referencia: p.referencia_fornecedor,
                         marca: p.marca,
                         grupo: p.grupo,
-                        subgrupo: p.subgrupo,
-                        preco: parseFloat(p.valor_venda),
-                        tabela_preco: p.nome_tabela_preco
-                    })),
-                    error: null
+                        estoque: estoque,
+                        precos: []  // Lista de tabelas de preço
+                    })
                 }
+
+                // Adiciona opção de preço
+                const produto = produtosMap.get(id)
+                produto.precos.push({
+                    tabela: p.nome_tabela_preco || 'Padrão',
+                    preco: parseFloat(p.valor_venda),
+                    // Se a API retornar validade futuramente, adicionar aqui
+                })
+            })
+
+            // Converte Map para Array
+            const listaAgrupada = Array.from(produtosMap.values())
+
+            return {
+                data: listaAgrupada,
+                error: null
             }
 
-            return { data: [], error: null }
         } catch (e) {
             console.error(e)
             return { data: [], error: 'Erro ao buscar produtos' }
@@ -129,6 +153,7 @@ export const useErpService = () => {
                     pagamento_metodo: payload.pagamento.metodo,
                     pagamento_parcelas: payload.pagamento.parcelas,
                     pagamento_json: payload.pagamento,
+                    observacoes: payload.observacoes, // Added
                     status: 'FINALIZADO'
                 } as any)
                 .select()

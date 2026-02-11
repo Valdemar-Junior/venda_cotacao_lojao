@@ -9,6 +9,14 @@ const { data: lojas } = await useAsyncData<Branch[]>('lojas', async () => {
     return data as Branch[]
 })
 
+const user = useSupabaseUser()
+const router = useRouter()
+
+const handleLogout = async () => {
+    await client.auth.signOut()
+    router.push('/login')
+}
+
 definePageMeta({
     layout: 'default'
 })
@@ -17,6 +25,23 @@ definePageMeta({
 <template>
     <div class="sales-page">
         <div class="container">
+<!-- ... (rest of template) ... -->
+
+
+            <div class="top-bar">
+                <div class="user-info">
+                    <span class="user-welcome">Olá, {{ user?.email }}</span>
+                </div>
+                <div class="actions">
+                    <NuxtLink to="/vendas/history" class="history-link">
+                        📜 Histórico
+                    </NuxtLink>
+                    <button @click="handleLogout" class="logout-btn">
+                        Sair
+                    </button>
+                </div>
+            </div>
+
             <!-- Header / Operation Selector -->
             <header class="sales-header">
                 <h1 class="page-title">Nova Operação</h1>
@@ -183,5 +208,59 @@ definePageMeta({
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
+}
+
+/* Top Bar */
+.top-bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.user-welcome {
+    font-size: 0.9rem;
+    color: #4b5563;
+    font-weight: 500;
+}
+
+.logout-btn {
+    background: none;
+    border: 1px solid #d1d5db;
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.375rem;
+    font-size: 0.8rem;
+    color: #ef4444; /* red-500 */
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.actions {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.history-link {
+    text-decoration: none;
+    color: #4b5563;
+    font-size: 0.9rem;
+    font-weight: 500;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    transition: background 0.2s;
+}
+
+.history-link:hover {
+    background: #f1f5f9;
+    color: #1e293b;
+}
+
+.logout-btn:hover {
+    background: #fef2f2;
+    border-color: #ef4444;
 }
 </style>

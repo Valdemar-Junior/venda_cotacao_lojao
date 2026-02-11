@@ -18,6 +18,7 @@ interface Props {
             desconto: number;
             total: number;
         };
+        observacoes?: string; // Observações adicionais
         title?: string;
     }
 }
